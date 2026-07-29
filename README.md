@@ -1,5 +1,9 @@
 # mrigark-prototype
 
+> **Start with [`REPORT.md`](REPORT.md)** ([PDF](REPORT.pdf)) — the evidence:
+> every claimed order measured, coefficients cross-checked against two
+> independent implementations, and each failure/surprise stated plainly.
+
 A pure-Python prototype and **verification harness** for MRI-GARK multirate
 infinitesimal integrators (Sandu, *A class of multirate infinitesimal GARK
 methods*, SINUM 57:2300–2327, 2019; arXiv:1808.02759).

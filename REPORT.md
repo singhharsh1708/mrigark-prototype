@@ -1,0 +1,274 @@
+# MRI-GARK tableau verification and reference-integrator convergence — report
+
+Harsh Singh · pure-Python prototype for the Irksome multirate plan · no Firedrake
+
+This report backs the tableau/verification claims of the implementation plan with
+checkable numbers. Everything here was computed by the code in this repo; the
+commands to reproduce it are in §7. Where something did not work or remains
+unresolved, it is stated plainly in §5.
+
+Source coefficients read at:
+- SUNDIALS ARKODE `src/arkode/arkode_mri_tables.def` (github.com/LLNL/sundials, `main`)
+- OrdinaryDiffEq.jl `lib/OrdinaryDiffEqMultirate/src/multirate_tableaus.jl` (SciML, `master`)
+
+KPR problem transcribed from SUNDIALS `examples/arkode/C_serial/ark_kpr_mri.c`.
+
+---
+
+## 1. Method-by-method verification summary
+
+| method | claimed q | internal consistency (Thm 3.4) | induced-slow order conds | order-3 coupling (Thm 3.9)¹ | Setup A order | Setup B order |
+|---|---|---|---|---|---|---|
+| ERK22a | 2 | PASS | PASS (≤2) | ≠1/6 (0.2500) | **2.02** | **2.02** |
+| ERK22b | 2 | PASS | PASS (≤2) | ≠1/6 (0.0000) | **2.02** | **2.00** |
+| ERK33a | 3 | PASS | PASS (≤3) | ≠1/6 (0.1481) | **3.02** | **3.02** |
+| ERK45a | 4 | PASS | PASS (≤4) | ≠1/6 (−0.0256) | **4.01** | **4.01** |
+| IRK21a | 2 | PASS | PASS (≤2) | ≠1/6 (0.0000) | **2.00** | **1.95** |
+| ESDIRK34a | 3 | PASS | PASS (≤3) | ≠1/6 (−0.0520) | 2.55 (stiff)² | **3.00** |
+
+¹ The Thm 3.9 test uses an **unverified** transcription of the condition and of
+  ζ_k; it fails for *every* method including the proven order-3 ones, which
+  indicates the *formula* is wrong rather than the tableaux. See §5.1. It is
+  reported, never asserted.
+
+² Setup A for ESDIRK34a is run at the stiff design point G=−100, where it shows
+  **classical stiff order reduction** (2.55 at these H, climbing toward 3 as
+  H→0). On a non-stiff slow problem it is a clean 3.00 (§3.2, §5.2). Setup B
+  above is at G=−1 to isolate the coupling order from the reduction.
+
+Bold = observed temporal convergence order, final pairwise `log2` ratio. Full
+tables in §3 and in `results/convergence.md`.
+
+`pytest` result: **44 passed, 1 skipped** (the skip is the order-4 coupling
+conditions, deliberately not implemented — §5.4).
+
+---
+
+## 2. Coefficient cross-check: SUNDIALS vs OrdinaryDiffEq.jl
+
+Script `scripts/crosscheck.py`, output in `scripts/crosscheck_output.txt`.
+
+My `Gamma[k]` excludes the implicit endpoint (pulled into `gamma0`); SUNDIALS
+`W`/`G` store the full coupling, so the diff compares SUNDIALS entries against
+`full_gamma(k)` (which re-adds `gamma0`).
+
+| method | storage | direct diff | result |
+|---|---|---|---|
+| ERK33a | exact rational | W0, W1, embedding | **AGREE, worst |diff| = 0** |
+| ERK45a | exact rational | W0, W1, embedding | **AGREE, worst |diff| = 0** |
+| ESDIRK34a | 34-digit float | G0 stage coupling | **AGREE, worst |diff| = 0** |
+| ERK22a, ERK22b, IRK21a | ODE.jl literal | — | SUNDIALS builds these via `MRIStepCoupling_MIStoMRI(base_table)`, so there is **no literal array to diff**. Cross-validated instead by the symbolic order-condition suite (all pass). |
+
+Notes:
+- **ERK45a embedding uses the arXiv-corrected coefficients.** The SIAM-published
+  embedding is wrong (flagged in the SUNDIALS source). Both ODE.jl and SUNDIALS
+  carry the corrected values and they agree to 0.
+- **ESDIRK34a is not exact-rational**: β ≈ 0.43586652… is a root of the DIRK3
+  cubic and the derived entries are irrational. Stored as 34-digit floats
+  exactly as both sources give them. Its stage coupling agrees to 0; its
+  *embedding* is SUNDIALS-only (ODE.jl stores none, and SUNDIALS places it on a
+  7-stage+embedding row layout vs ODE.jl's 6-stage), so the embedding is **not**
+  independently cross-checked.
+- **ESDIRK46a deliberately omitted.** SUNDIALS-only (no ODE.jl cross-check),
+  order 4, and its 12-stage layout has a phantom empty stage row whose embedding
+  indexing I could not confirm against a second source. Since order-4
+  verification is out of scope (§5.4), including it would add unverifiable data.
+
+---
+
+## 3. Convergence study (KPR, analytic reference)
+
+Reference is the **analytic** KPR solution `u=√(1+r), v=√(2+s)`, verified to
+satisfy `y' = f_slow + f_fast` (test `test_kpr_exact_satisfies_ode`), so there is
+no reference-integration error. Parameters: e=0.5, w=10, T=2, N∈{16,32,64,128,256}.
+
+### 3.1 Setup A — exact fast, refine H (pure coupling order)
+
+Inner solver is `scipy` DOP853 at rtol=atol=1e-13, so the inner error is
+negligible and the measured slope is the coupling order.
+
+| method | q | stiffness | final order | pairwise orders |
+|---|---|---|---|---|
+| ERK22a | 2 | G=−2 | 2.02 | 2.14 2.07 2.03 2.02 |
+| ERK22b | 2 | G=−2 | 2.02 | 2.20 2.09 2.04 2.02 |
+| ERK33a | 3 | G=−2 | 3.02 | 3.14 3.07 3.03 3.02 |
+| ERK45a | 4 | G=−2 | 4.01 | 4.12 4.06 4.03 4.01 |
+| IRK21a | 2 | G=−100 | 2.00 | 2.03 2.01 2.01 2.00 |
+| ESDIRK34a | 3 | G=−100 | 2.55 | 2.11 2.22 2.38 2.55 (reduced, see §3.2) |
+
+Plots: `figures/setupA_explicit.png`, `figures/setupA_implicit.png`.
+
+**Why explicit methods run at G=−2, not the G=−100 design point.** With G=−100 the
+explicit-slow methods are *unstable* for the H used here — the errors overflow to
+~1e19–1e24 until H·G falls inside the explicit stability region. This is correct
+behaviour (explicit treatment cannot take a stiff slow operator), not a bug; it
+is exactly why the stiff design point is reserved for the implicit methods. See
+§5.3.
+
+### 3.2 ESDIRK34a stiff order reduction
+
+The induced tableau is order 3 *symbolically* (§1) and ESDIRK34a is a clean 3 on
+a non-stiff slow problem. On the stiff slow problem its DIRK stages exhibit the
+classical stage-order-related reduction, recovering toward 3 as H→0. This is the
+phenomenon the plan itself predicts ("a method advertised as order 4 may show 2
+on a stiff problem").
+
+| slope stiffness | pairwise orders (N=16…512) | final |
+|---|---|---|
+| G=−1 | 2.98 2.99 2.99 3.00 3.00 | 3.00 |
+| G=−10 | 2.64 2.77 2.87 2.93 2.96 | 2.96 |
+| G=−30 | 2.35 2.52 2.68 2.81 2.90 | 2.90 |
+| G=−100 | 2.11 2.22 2.38 2.55 2.72 | 2.72 |
+
+The reduction is **independent of w** (identical curves for w=10 and w=100), so
+it is a slow-stiffness effect, not a fast-oscillation coupling artefact.
+
+### 3.3 Setup B — fixed M=16, matched inner, refine both
+
+Observed order should be min(q_MRI, q_inner).
+
+| method | q_MRI | inner (q) | stiffness | final order |
+|---|---|---|---|---|
+| ERK22a | 2 | rk2 (2) | G=−2 | 2.02 |
+| ERK22b | 2 | rk2 (2) | G=−2 | 2.00 |
+| ERK33a | 3 | rk3 (3) | G=−2 | 3.02 |
+| ERK45a | 4 | rk4 (4) | G=−2 | 4.01 |
+| IRK21a | 2 | rk2 (2) | G=−100 | 1.95 |
+| ESDIRK34a | 3 | rk3 (3) | G=−1 | 3.00 |
+
+Plot: `figures/setupB.png`. IRK21a shows a mild coarse-H droop (1.78→1.95) at
+G=−100, converging to 2.
+
+### 3.4 Negative control — ERK33a with forward-Euler inner
+
+min(q_MRI, q_inner) = min(3, 1) = 1.
+
+| method | inner | orders |
+|---|---|---|
+| ERK33a | euler | **1.00 1.00 1.00 1.00** |
+
+The observed order collapses to exactly 1. This proves the harness can detect
+order loss, which is what makes the order-2/3/4 positive results credible.
+
+### 3.5 M-refinement plateau at fixed H
+
+Fix H (N=64), refine M with the rk3 inner. Error must plateau at the Setup A
+(exact-fast) coupling error for the same H.
+
+| M | 1 | 2 | 4 | 8 | 16 | 32 | 64 |
+|---|---|---|---|---|---|---|---|
+| error | 3.76e-7 | 1.58e-7 | 1.55e-7 | 1.55e-7 | 1.55e-7 | 1.55e-7 | 1.55e-7 |
+
+Setup A coupling error at N=64 is **1.552e-07** — the plateau matches to 3
+figures. Plot: `figures/Msweep.png`. This is strong independent evidence the
+forcing construction and the Δc scaling are correct.
+
+### 3.6 The Δc scaling trap did not bite
+
+Sandu writes Δc_i multiplying f_fast; SUNDIALS writes 1/Δc_i dividing the forcing
+in physical time. The integrator uses Sandu's form directly. The degenerate-limit
+tests confirm it:
+
+| check | result |
+|---|---|
+| f_fast ≡ 0 → induced slow RK (all 6 methods) | agree to ≤ 4.4e-16 |
+| f_slow ≡ 0 → exact fast-only ODE (all 6 methods) | agree to ≤ 4.8e-14 |
+
+A backwards scaling factor would fail both; both pass at machine precision.
+
+---
+
+## 4. What was verified
+
+- All six tableaux satisfy internal consistency (Thm 3.4) exactly.
+- All six induce a slow Butcher tableau that satisfies the classical RK order
+  conditions to the claimed order (exact symbolic check).
+- ERK33a, ERK45a, ESDIRK34a stage coupling cross-checked entry-by-entry against
+  SUNDIALS with zero disagreement; ERK45a embedding matches the arXiv correction.
+- The reference integrator reproduces both degenerate limits at machine precision.
+- Observed convergence orders match claimed orders in both Setup A and Setup B for
+  the non-stiff (explicit) and implicit-at-appropriate-stiffness cases.
+- The negative control and the M-plateau both behave exactly as theory requires.
+
+---
+
+## 5. What failed, surprised me, or is unresolved
+
+### 5.1 The order-3 coupling condition (Thm 3.9) — my formula is wrong
+The plan flagged ζ_k = 1/((k+1)(k+2)) as unverified against eqn 3.8a. Result:
+the condition `(Δc)ᵀ 𝔄 c = 1/6` (with 𝔄 = Γ̄ + Σ_{k≥1} ζ_k Γ^k) **fails for every
+method**, including ERK33a (0.1481) and ESDIRK34a (−0.0520), which are *proven*
+order 3 and which *pass* the independent induced-tableau order-3 check. So the
+tableaux are right and my transcription of Thm 3.9 is wrong. A no-ζ variant
+`(Δc)ᵀ Γ̄ c` gives *exactly* 1/6 for ERK33a but not ESDIRK34a, so no single form
+I tried cleanly separates the order-3 from the order-2 methods. **I did not tune
+the tableaux to this test.** Resolution: implemented with the stated formula,
+marked UNVERIFIED, reported-not-asserted. The trustworthy order test is the
+induced-tableau one, which passes. This condition needs a careful hand
+transcription of eqns 3.8a/3.9 from the paper before it can gate anything.
+
+### 5.2 ESDIRK34a order reduction — expected, but worth stating
+At the stiff design point ESDIRK34a shows ~2.5, not 3, at usable H. This is
+genuine stiff order reduction (§3.2), not an error — it recovers to 3 as H→0 and
+is clean at G=−1. Anyone reading the Setup A table without §3.2 would
+misread it as a failing method.
+
+### 5.3 Explicit methods are unstable at the stiff design point
+Not a surprise in hindsight, but it forced the split of the convergence study by
+method class (explicit at G=−2, implicit at G=−100). Worth flagging to Oxford
+because it means a single "run all methods on the same problem" convergence demo
+is not possible — the problem stiffness has to be matched to the method class.
+
+### 5.4 Order-4 coupling conditions (Thm 3.10, 3.20a–e) — not implemented
+Deliberately left as a skipped pytest stub. Not transcribed from the paper, so
+not guessed. ERK45a's order-4 behaviour is therefore verified *numerically*
+(Setup A 4.01, Setup B 4.01) but not *symbolically*.
+
+### 5.5 IRK21a coarse-H droop
+Setup B shows 1.78 at the coarsest H before recovering to 1.95→2. Mild and
+converging; noted for completeness.
+
+---
+
+## 6. What is explicitly NOT covered
+
+- Order-4 coupling conditions (§5.4) — pending hand transcription.
+- ESDIRK46a — omitted, SUNDIALS-only, no cross-check, order-4 (§2).
+- The Thm 3.9 coupling condition as a *gating* test (§5.1).
+- Anything Firedrake / PDE / finite-element (separate task, `REPORT_FIREDRAKE.md`).
+- Adaptivity, embedded error estimators (embeddings are stored but not exercised).
+- Solve-coupled MRI, IMEX-MRI, MERK/MERB.
+
+---
+
+## 7. Reproduction
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate
+pip install -e ".[test]"
+
+pytest -q                        # 44 passed, 1 skipped
+python scripts/crosscheck.py     # SUNDIALS vs OrdinaryDiffEq.jl -> ALL DIRECT COMPARISONS AGREE
+python scripts/convergence.py    # writes results/convergence.{md,json}, figures/*.png
+```
+
+Environment used: Python 3.14, numpy 2.5.1, scipy 1.18.0, sympy 1.14.0,
+matplotlib. All coefficients exact `sympy.Rational` except ESDIRK34a (34-digit
+`sympy.Float`).
+
+---
+
+## 8. What I would want checked before this goes to Oxford
+
+1. **The Thm 3.9 transcription (§5.1).** Someone with the paper open should
+   confirm the correct form of the order-3 coupling condition and ζ_k. My
+   version is demonstrably wrong; I would rather have the right one than ship a
+   test that fails on correct methods.
+2. **The ESDIRK34a embedding.** It is SUNDIALS-only in this prototype. If Irksome
+   wants the embedded pair, that row needs a second source or a re-derivation.
+3. **The ERK22a/b/IRK21a values**, which I took from OrdinaryDiffEq.jl and
+   validated only through the order-condition suite (SUNDIALS builds them via
+   MIStoMRI). A direct check would mean implementing MIStoMRI — deferred.
+4. **Parameter choices for the demo problem.** The explicit/implicit stiffness
+   split (§5.3) is a defensible modelling choice, not the only one; worth a
+   second opinion on whether G=−2 / G=−100 is the right pair to present.

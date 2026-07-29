@@ -1,0 +1,16 @@
+=== SUNDIALS vs OrdinaryDiffEq.jl (via mrigark) coefficient cross-check ===
+
+Directly comparable (both store literal W/G arrays):
+ERK33a     [exact rational] stage coupling (+embedding): worst|diff|=0.00e+00  -> AGREE
+ERK45a     [exact rational] stage coupling (+embedding): worst|diff|=0.00e+00  -> AGREE
+ESDIRK34a  [34-digit float] stage coupling (embedding SUNDIALS-only, not cross-checked): worst|diff|=0.00e+00  -> AGREE
+
+Procedurally built in SUNDIALS (MIStoMRI), no literal array to diff;
+cross-validated instead by the symbolic order-condition suite:
+ERK22a     [ODE.jl literal] SUNDIALS = MIStoMRI(base) -> no direct diff; passes internal-consistency + induced-order tests
+ERK22b     [ODE.jl literal] SUNDIALS = MIStoMRI(base) -> no direct diff; passes internal-consistency + induced-order tests
+IRK21a     [ODE.jl literal] SUNDIALS = MIStoMRI(base) -> no direct diff; passes internal-consistency + induced-order tests
+
+ESDIRK46a: SUNDIALS-only, no OrdinaryDiffEq.jl cross-check -> omitted.
+
+RESULT: ALL DIRECT COMPARISONS AGREE

@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mrigark-prototype"
+version = "0.1.0"
+description = "MRI-GARK multirate infinitesimal tableaux, symbolic order verification, and a reference numpy integrator (pure Python, no Firedrake)."
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "Harsh Singh" }]
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "sympy>=1.12",
+    "matplotlib>=3.7",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=7.0"]
+
+[tool.setuptools.packages.find]
+include = ["mrigark*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,60 +1,56 @@
 # mrigark-prototype
 
-> **Start with [`REPORT.md`](REPORT.md)** ([PDF](REPORT.pdf)) — the pure-Python
-> evidence: every claimed order measured, coefficients cross-checked against two
-> independent implementations, each failure/surprise stated plainly.
->
-> Firedrake/PDE side: **[`REPORT_FIREDRAKE.md`](REPORT_FIREDRAKE.md)**
-> ([PDF](REPORT_FIREDRAKE.pdf)) — a prototype MRI driver (`fdemo/`), MMS
-> convergence, the MRI-vs-monolithic-vs-DIRK-IMEX solve-count study, the DG/CG
-> mass comparison, and a blunt account of where it did **not** pay off.
+Groundwork for adding multirate infinitesimal (MRI-GARK) integrators to
+[Irksome](https://github.com/firedrakeproject/Irksome). Before writing any
+stepper, I wanted the coupling tableaux verified and a reference integrator I
+could trust, so this repo is mostly that: the six MRI-GARK methods from Sandu
+2019, symbolic order-condition tests, a small numpy integrator, and convergence
+studies on the KPR problem. Pure Python — no Firedrake needed to run it.
 
-A pure-Python prototype and **verification harness** for MRI-GARK multirate
-infinitesimal integrators (Sandu, *A class of multirate infinitesimal GARK
-methods*, SINUM 57:2300–2327, 2019; arXiv:1808.02759).
+Reference: A. Sandu, *A class of multirate infinitesimal GARK methods*, SINUM
+57:2300–2327, 2019 (arXiv:1808.02759).
 
-This repository exists to produce *checkable evidence* for an Irksome
-implementation plan: verified coupling tableaux with symbolic order-condition
-tests, a reference numpy integrator, and honest convergence studies on the
-canonical multirate Kværnø–Prothero–Robinson (KPR) problem. **No Firedrake** —
-that is a separate later task.
+Two write-ups, both worth reading before the code:
 
-## What is here
+- [`REPORT.md`](REPORT.md) ([pdf](REPORT.pdf)) — the pure-Python results: every
+  claimed order measured, coefficients checked against two implementations, and
+  the things that went sideways.
+- [`REPORT_FIREDRAKE.md`](REPORT_FIREDRAKE.md) ([pdf](REPORT_FIREDRAKE.pdf)) — a
+  prototype MRI driver on top of Firedrake, MMS convergence, the
+  MRI/monolithic/DIRK-IMEX solve-count comparison, the DG-vs-CG mass question,
+  and where multirate didn't pay.
+
+## Layout
 
 | Path | Contents |
 |---|---|
-| `mrigark/tableaux.py` | `MRIGARKTableau` class + concrete methods ERK22a/b, ERK33a, ERK45a, IRK21a, ESDIRK34a |
-| `mrigark/order_conditions.py` | classical RK order conditions + the (unverified) Thm 3.9 coupling condition |
+| `mrigark/tableaux.py` | `MRIGARKTableau` + ERK22a/b, ERK33a, ERK45a, IRK21a, ESDIRK34a |
+| `mrigark/order_conditions.py` | classical RK order conditions + the Thm 3.9 coupling condition |
 | `mrigark/integrator.py` | reference numpy MRI-GARK step (pluggable inner solver) |
-| `mrigark/kpr.py` | multirate KPR test problem with analytic solution |
-| `tests/` | symbolic tableau tests, degenerate-limit tests, convergence tests |
+| `mrigark/kpr.py` | multirate KPR problem, analytic solution |
+| `tests/` | symbolic tableau tests, degenerate-limit checks, convergence |
 | `scripts/crosscheck.py` | SUNDIALS vs OrdinaryDiffEq.jl coefficient diff |
-| `scripts/convergence.py` | convergence studies (Setup A / Setup B / M-sweep / negative control) |
-| `REPORT.md` | findings, method-by-method verification table, what failed |
+| `scripts/convergence.py` | Setup A / Setup B / M-sweep / negative control |
+| `fdemo/` | the Firedrake prototype (needs the Docker image, see REPORT_FIREDRAKE.md) |
 
-## Install
+## Install and run
 
 ```bash
-python3 -m venv .venv
-. .venv/bin/activate
+python3 -m venv .venv && . .venv/bin/activate
 pip install -e ".[test]"
+
+pytest -q                      # symbolic + numeric tests
+python scripts/crosscheck.py   # coefficient cross-check
+python scripts/convergence.py  # tables + plots into figures/
 ```
 
-## Run
+## Where the coefficients come from
 
-```bash
-pytest -q                          # all symbolic + numeric tests
-python scripts/crosscheck.py       # coefficient cross-check
-python scripts/convergence.py      # convergence tables + plots (writes figures/)
-```
+Transcribed from two independent implementations and diffed entry by entry:
 
-## Provenance
+- SUNDIALS ARKODE, `src/arkode/arkode_mri_tables.def`
+- OrdinaryDiffEq.jl, `lib/OrdinaryDiffEqMultirate/src/multirate_tableaus.jl`
 
-Coefficients transcribed from two independent reference implementations and
-cross-checked entry-by-entry:
-
-- **SUNDIALS ARKODE** `src/arkode/arkode_mri_tables.def`
-- **OrdinaryDiffEq.jl** `lib/OrdinaryDiffEqMultirate/src/multirate_tableaus.jl`
-
-ERK45a's embedding uses the **arXiv-corrected** coefficients (the SIAM-published
-embedding is wrong; noted in the SUNDIALS source).
+One thing to watch: ERK45a's embedding is taken from the arXiv version, not the
+SIAM one, because the journal embedding is wrong (the SUNDIALS source flags this
+too).

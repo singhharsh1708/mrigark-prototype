@@ -1,11 +1,10 @@
 # MRI-GARK tableau verification and reference-integrator convergence — report
 
-Harsh Singh · pure-Python prototype for the Irksome multirate plan · no Firedrake
+Harsh Singh. Pure-Python side of the Irksome multirate work; no Firedrake here.
 
-This report backs the tableau/verification claims of the implementation plan with
-checkable numbers. Everything here was computed by the code in this repo; the
-commands to reproduce it are in §7. Where something did not work or remains
-unresolved, it is stated plainly in §5.
+This backs up the tableau and verification claims in the plan with numbers you can
+re-run. Everything came out of the code in this repo (reproduction in §7), and
+anything that broke or is still open is collected in §5.
 
 Source coefficients read at:
 - SUNDIALS ARKODE `src/arkode/arkode_mri_tables.def` (github.com/LLNL/sundials, `main`)
@@ -99,12 +98,12 @@ negligible and the measured slope is the coupling order.
 
 Plots: `figures/setupA_explicit.png`, `figures/setupA_implicit.png`.
 
-**Why explicit methods run at G=−2, not the G=−100 design point.** With G=−100 the
-explicit-slow methods are *unstable* for the H used here — the errors overflow to
-~1e19–1e24 until H·G falls inside the explicit stability region. This is correct
-behaviour (explicit treatment cannot take a stiff slow operator), not a bug; it
-is exactly why the stiff design point is reserved for the implicit methods. See
-§5.3.
+Why explicit methods run at G=−2 rather than the G=−100 design point: with G=−100
+the explicit-slow methods are unstable at the H used here, and the errors overflow
+to ~1e19–1e24 until H·G drops inside the explicit stability region. That's the
+expected behaviour (explicit treatment can't take a stiff slow operator), not a
+bug, and it's exactly why the stiff design point is kept for the implicit methods.
+See §5.3.
 
 ### 3.2 ESDIRK34a stiff order reduction
 
@@ -198,8 +197,9 @@ A backwards scaling factor would fail both; both pass at machine precision.
 
 ## 5. Findings: resolved, surprising, and unresolved
 
-### 5.1 The order-3 coupling condition (Thm 3.9) — flagged → derived → verified
-This started as a failure and became the strongest single result. The arc:
+### 5.1 The order-3 coupling condition (Thm 3.9): flagged → derived → verified
+This one started as a failure and ended up the result I'm most confident in. How
+it went:
 
 **Flagged.** The first implementation computed `(Δc)ᵀ𝔄c` with 𝔄 = Γ̄ +
 Σ_{k≥1} ζ_k Γ^k and got a value ≠ 1/6 for *every* method, including the proven
@@ -246,9 +246,9 @@ the test discriminates rather than being trivially satisfied by structure.
 
 ### 5.2 ESDIRK34a order reduction — expected, but worth stating
 At the stiff design point ESDIRK34a shows ~2.5, not 3, at usable H. This is
-genuine stiff order reduction (§3.2), not an error — it recovers to 3 as H→0 and
-is clean at G=−1. Anyone reading the Setup A table without §3.2 would
-misread it as a failing method.
+genuine stiff order reduction (§3.2), not an error: it recovers to 3 as H→0 and is
+clean at G=−1. Anyone reading the Setup A table without §3.2 would misread it as a
+failing method.
 
 ### 5.3 Explicit methods are unstable at the stiff design point
 Not a surprise in hindsight, but it forced the split of the convergence study by
@@ -292,7 +292,7 @@ converging; noted for completeness.
 python3 -m venv .venv && . .venv/bin/activate
 pip install -e ".[test]"
 
-pytest -q                        # 44 passed, 1 skipped
+pytest -q                        # 46 passed, 1 skipped
 python scripts/crosscheck.py     # SUNDIALS vs OrdinaryDiffEq.jl -> ALL DIRECT COMPARISONS AGREE
 python scripts/convergence.py    # writes results/convergence.{md,json}, figures/*.png
 ```

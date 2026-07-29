@@ -19,17 +19,18 @@ KPR problem transcribed from SUNDIALS `examples/arkode/C_serial/ark_kpr_mri.c`.
 
 | method | claimed q | internal consistency (Thm 3.4) | induced-slow order conds | order-3 coupling (Thm 3.9)¹ | Setup A order | Setup B order |
 |---|---|---|---|---|---|---|
-| ERK22a | 2 | PASS | PASS (≤2) | ≠1/6 (0.2500) | **2.02** | **2.02** |
-| ERK22b | 2 | PASS | PASS (≤2) | ≠1/6 (0.0000) | **2.02** | **2.00** |
-| ERK33a | 3 | PASS | PASS (≤3) | ≠1/6 (0.1481) | **3.02** | **3.02** |
-| ERK45a | 4 | PASS | PASS (≤4) | ≠1/6 (−0.0256) | **4.01** | **4.01** |
-| IRK21a | 2 | PASS | PASS (≤2) | ≠1/6 (0.0000) | **2.00** | **1.95** |
-| ESDIRK34a | 3 | PASS | PASS (≤3) | ≠1/6 (−0.0520) | 2.55 (stiff)² | **3.00** |
+| ERK22a | 2 | PASS | PASS (≤2) | n/a — q<3 (value 1/8 ≠ 1/6, correct) | **2.02** | **2.02** |
+| ERK22b | 2 | PASS | PASS (≤2) | n/a — q<3 (value 0 ≠ 1/6, correct) | **2.02** | **2.00** |
+| ERK33a | 3 | PASS | PASS (≤3) | **PASS** (exactly 1/6) | **3.02** | **3.02** |
+| ERK45a | 4 | PASS | PASS (≤4) | **PASS** (exactly 1/6) | **4.01** | **4.01** |
+| IRK21a | 2 | PASS | PASS (≤2) | n/a — q<3 (value 0 ≠ 1/6, correct) | **2.00** | **1.95** |
+| ESDIRK34a | 3 | PASS | PASS (≤3) | **PASS** (1/6, float) | 2.55 (stiff)² | **3.00** |
 
-¹ The Thm 3.9 test uses an **unverified** transcription of the condition and of
-  ζ_k; it fails for *every* method including the proven order-3 ones, which
-  indicates the *formula* is wrong rather than the tableaux. See §5.1. It is
-  reported, never asserted.
+¹ The Thm 3.9 order-3 coupling condition was initially mis-transcribed (§5.1),
+  reported the flagged as unverified, then **derived from the GARK structure and
+  verified**: every method of order ≥3 satisfies `(Δc)ᵀ𝔄c = 1/6` (ERK33a and
+  ERK45a exactly as `Fraction(1,6)`), and every order-2 method does not. The test
+  now gates on this and includes a negative control. See §5.1.
 
 ² Setup A for ESDIRK34a is run at the stiff design point G=−100, where it shows
   **classical stiff order reduction** (2.55 at these H, climbing toward 3 as
@@ -39,7 +40,7 @@ KPR problem transcribed from SUNDIALS `examples/arkode/C_serial/ark_kpr_mri.c`.
 Bold = observed temporal convergence order, final pairwise `log2` ratio. Full
 tables in §3 and in `results/convergence.md`.
 
-`pytest` result: **44 passed, 1 skipped** (the skip is the order-4 coupling
+`pytest` result: **46 passed, 1 skipped** (the skip is the order-4 coupling
 conditions, deliberately not implemented — §5.4).
 
 ---
@@ -183,6 +184,9 @@ A backwards scaling factor would fail both; both pass at machine precision.
 - All six tableaux satisfy internal consistency (Thm 3.4) exactly.
 - All six induce a slow Butcher tableau that satisfies the classical RK order
   conditions to the claimed order (exact symbolic check).
+- The order-3 coupling condition (Thm 3.9, derived in §5.1) is satisfied by every
+  order-≥3 method (ERK33a, ERK45a exactly 1/6) and by no order-2 method; gated in
+  the suite with a negative control.
 - ERK33a, ERK45a, ESDIRK34a stage coupling cross-checked entry-by-entry against
   SUNDIALS with zero disagreement; ERK45a embedding matches the arXiv correction.
 - The reference integrator reproduces both degenerate limits at machine precision.
@@ -192,20 +196,53 @@ A backwards scaling factor would fail both; both pass at machine precision.
 
 ---
 
-## 5. What failed, surprised me, or is unresolved
+## 5. Findings: resolved, surprising, and unresolved
 
-### 5.1 The order-3 coupling condition (Thm 3.9) — my formula is wrong
-The plan flagged ζ_k = 1/((k+1)(k+2)) as unverified against eqn 3.8a. Result:
-the condition `(Δc)ᵀ 𝔄 c = 1/6` (with 𝔄 = Γ̄ + Σ_{k≥1} ζ_k Γ^k) **fails for every
-method**, including ERK33a (0.1481) and ESDIRK34a (−0.0520), which are *proven*
-order 3 and which *pass* the independent induced-tableau order-3 check. So the
-tableaux are right and my transcription of Thm 3.9 is wrong. A no-ζ variant
-`(Δc)ᵀ Γ̄ c` gives *exactly* 1/6 for ERK33a but not ESDIRK34a, so no single form
-I tried cleanly separates the order-3 from the order-2 methods. **I did not tune
-the tableaux to this test.** Resolution: implemented with the stated formula,
-marked UNVERIFIED, reported-not-asserted. The trustworthy order test is the
-induced-tableau one, which passes. This condition needs a careful hand
-transcription of eqns 3.8a/3.9 from the paper before it can gate anything.
+### 5.1 The order-3 coupling condition (Thm 3.9) — flagged → derived → verified
+This started as a failure and became the strongest single result. The arc:
+
+**Flagged.** The first implementation computed `(Δc)ᵀ𝔄c` with 𝔄 = Γ̄ +
+Σ_{k≥1} ζ_k Γ^k and got a value ≠ 1/6 for *every* method, including the proven
+order-3 ones. Correctly concluded the formula was wrong, not the tableaux (the
+independent induced-tableau order check passed), and reported it unasserted
+rather than tuning anything.
+
+**Derived.** Two bugs, and ζ_k was never one of them:
+1. The base matrix must be the **cumulative** induced-Butcher form
+   `𝒜_{i,j} = Σ_{l<i} γ̄_{l,j}` (the same relation as `induced_slow()`), not Γ̄
+   itself (the row-difference form).
+2. The ζ sum must start at **k=0**; the k=0 term (ζ_0 = 1/2) is the leading
+   contribution, not optional.
+
+`ζ_k = 1/((k+1)(k+2))` was correct all along, and it is a plain single integral —
+the τ-average of the running integral of the coupling polynomial:
+```
+γ̃_{i,j}(x) = ∫₀ˣ γ_{i,j}(τ)dτ = Σ_k g^k_{i,j} x^{k+1}/(k+1)
+∫₀¹ γ̃_{i,j}(τ)dτ = Σ_k g^k_{i,j}/((k+1)(k+2)) = Σ_k ζ_k g^k_{i,j}
+```
+The object is the GARK order-3 coupling condition `b^{f,T} A^{f,s} c^s = 1/6` in
+the infinitesimal limit: **Δc is the fast weight vector b^f**, and
+**𝔄_{i,j} is the fast–slow coupling A^{f,s} averaged over sub-interval i** — the
+cumulative previous-interval contribution `Σ_{l<i} γ̄_{l,j}` plus the
+within-interval running-integral average `Σ_k ζ_k g^k_{i,j}`.
+
+**Verified** in exact `Fraction` arithmetic:
+
+| method | q | value | vs 1/6 |
+|---|---|---|---|
+| ERK22a | 2 | 1/8 | ≠ (correct — q<3) |
+| ERK22b | 2 | 0 | ≠ (correct — q<3) |
+| IRK21a | 2 | 0 | ≠ (correct — q<3) |
+| ERK33a | 3 | **exactly 1/6** | = |
+| ESDIRK34a | 3 | 0.1666666666666666 (float tableau) | = |
+| ERK45a | 4 | **exactly 1/6** | = |
+
+Three rival forms were checked and all fail to separate the methods: Γ̄ with k≥1
+(the original), Γ̄ with k≥0, and cumulative with k≥1. Only **cumulative + k≥0**
+works. The test now gates on this (order-≥3 pass, order-2 must fail) and includes
+a **negative control**: perturbing an ERK33a coupling entry by 1e-3 with the row
+sum repaired (so internal consistency still holds) breaks the condition, proving
+the test discriminates rather than being trivially satisfied by structure.
 
 ### 5.2 ESDIRK34a order reduction — expected, but worth stating
 At the stiff design point ESDIRK34a shows ~2.5, not 3, at usable H. This is
@@ -220,9 +257,18 @@ because it means a single "run all methods on the same problem" convergence demo
 is not possible — the problem stiffness has to be matched to the method class.
 
 ### 5.4 Order-4 coupling conditions (Thm 3.10, 3.20a–e) — not implemented
-Deliberately left as a skipped pytest stub. Not transcribed from the paper, so
-not guessed. ERK45a's order-4 behaviour is therefore verified *numerically*
-(Setup A 4.01, Setup B 4.01) but not *symbolically*.
+Reconsidered after the order-3 derivation (§5.1) succeeded, since the same
+structure — Δc as fast weights, 𝔄 as averaged fast–slow coupling — might make the
+order-4 conditions derivable rather than transcribed. It does not carry over
+cleanly: the order-3 condition is a single bilinear form with a single-integral
+weight ζ_k, whereas the Thm 3.10 conditions are several nested-coupling trees
+whose averaging weights involve **cross-terms between the cumulative and
+within-sub-interval contributions** (not the single-integral ζ_k analogue), and 𝔄
+is non-square so nested products need care about which stage space they act in.
+Deriving those with the confidence the standing instruction demands was not
+possible here, so the pytest stub is left skipped — **not guessed**. ERK45a's
+order-4 behaviour is therefore verified *numerically* (Setup A 4.01, Setup B 4.01)
+but not *symbolically*.
 
 ### 5.5 IRK21a coarse-H droop
 Setup B shows 1.78 at the coarsest H before recovering to 1.95→2. Mild and
@@ -232,9 +278,8 @@ converging; noted for completeness.
 
 ## 6. What is explicitly NOT covered
 
-- Order-4 coupling conditions (§5.4) — pending hand transcription.
+- Order-4 coupling conditions (§5.4) — not derivable cleanly by the order-3 route.
 - ESDIRK46a — omitted, SUNDIALS-only, no cross-check, order-4 (§2).
-- The Thm 3.9 coupling condition as a *gating* test (§5.1).
 - Anything Firedrake / PDE / finite-element (separate task, `REPORT_FIREDRAKE.md`).
 - Adaptivity, embedded error estimators (embeddings are stored but not exercised).
 - Solve-coupled MRI, IMEX-MRI, MERK/MERB.
@@ -260,10 +305,11 @@ matplotlib. All coefficients exact `sympy.Rational` except ESDIRK34a (34-digit
 
 ## 8. What I would want checked before this goes to Oxford
 
-1. **The Thm 3.9 transcription (§5.1).** Someone with the paper open should
-   confirm the correct form of the order-3 coupling condition and ζ_k. My
-   version is demonstrably wrong; I would rather have the right one than ship a
-   test that fails on correct methods.
+1. **The Thm 3.9 derivation (§5.1) — now closed.** The order-3 coupling condition
+   is derived, verified (ERK33a and ERK45a exactly 1/6), gated in the test suite,
+   and given a negative control. A reviewer with the paper open may still want to
+   confirm the GARK-limit interpretation matches Sandu's exact statement, but the
+   condition now separates order-≥3 from order-2 methods perfectly.
 2. **The ESDIRK34a embedding.** It is SUNDIALS-only in this prototype. If Irksome
    wants the embedded pair, that row needs a second source or a re-derivation.
 3. **The ERK22a/b/IRK21a values**, which I took from OrdinaryDiffEq.jl and

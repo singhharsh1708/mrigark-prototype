@@ -33,27 +33,62 @@ def rk_order_residuals(A, b, c, order):
 
 
 def zeta_k(k):
-    """zeta_k = 1/((k+1)(k+2)) = int_0^1 tau^k (1-tau) dtau.
+    r"""zeta_k = 1/((k+1)(k+2)), the average over tau in [0,1] of the running
+    integral of tau^k.  Derivation:
 
-    WARNING: this closed form is the one that a quadrature argument suggests,
-    but it has NOT been verified against eqn 3.8a of Sandu (2019).  Treat any
-    result that depends on it as provisional.
+        gamma_{i,j}(tau)    = sum_k g^k_{i,j} tau^k
+        gammatilde_{i,j}(x) = int_0^x gamma_{i,j}(tau) dtau
+                            = sum_k g^k_{i,j} x^(k+1)/(k+1)
+        int_0^1 gammatilde_{i,j}(tau) dtau
+                            = sum_k g^k_{i,j} / ((k+1)(k+2))
+                            = sum_k zeta_k g^k_{i,j},   zeta_k = 1/((k+1)(k+2))
+
+    This is the within-sub-interval contribution of the slow tendency to the
+    fast-averaged coupling A^{f,s} in the order-3 condition below.
     """
     return sp.Rational(1, (k + 1) * (k + 2))
 
 
 def coupling_condition_thm39(t):
-    """Left-hand side of the (provisional) order-3 coupling condition
-    (dc)^T A_frak c, which Thm 3.9 asserts equals 1/6, with
-    A_frak = Gammabar + sum_{k>=1} zeta_k * Gamma_full(k).
+    r"""Left-hand side of the order-3 coupling condition, which equals 1/6 for
+    every MRI-GARK method of order >= 3.
 
-    Returns the scalar value (compare against 1/6 by the caller).  Because
-    zeta_k and the exact assembly are unverified, a mismatch is not proof the
-    tableau is wrong -- see REPORT.md.
+        (dc)^T A_frak c  ==  1/6
+
+        A_frak[i][j] = sum_{l<i} gammabar[l][j]          (cumulative induced A^s)
+                       + sum_{k>=0} zeta_k * full_gamma(k)[i][j]   (within-interval)
+
+    with i over 0..s-1 (length s, matching dc) and j over 0..s (length s+1,
+    matching c).
+
+    This is the GARK order-3 coupling condition  b^{f,T} A^{f,s} c^s = 1/6
+    specialised to the infinitesimal (exact fast) limit:
+
+    * dc plays the role of the fast weight vector b^f: in the exact-fast limit
+      the fast quadrature over sub-interval i carries total weight Dc_i.
+    * A_frak[i][j] is the fast-slow coupling A^{f,s} averaged over sub-interval i.
+      The slow tendency f_slow(T_j, Y_j) reaches the fast solution by two routes:
+      everything accumulated in PREVIOUS sub-intervals, Sum_{l<i} gammabar[l][j]
+      (the cumulative induced-Butcher term, same relation as induced_slow()),
+      plus the WITHIN-sub-interval running integral gammatilde_{i,j}(tau) whose
+      tau-average is Sum_{k>=0} zeta_k g^k_{i,j}.
+
+    History (see REPORT.md 5.1): the earlier version used gammabar directly (the
+    row-difference form) instead of its cumulative sum, and started the zeta sum
+    at k=1 instead of k=0.  Both were bugs; zeta_k itself was always correct.
+    Only cumulative-base + k>=0 reproduces exactly 1/6 for ERK33a and ERK45a.
     """
     c = sp.Matrix(t.c)
     dc = sp.Matrix(t.dc)
-    Afrak = t.gammabar_full()
-    for k in range(1, t.nmat):
+    s = t.s
+    gb = t.gammabar_full()                       # s x (s+1), row-difference form
+    # cumulative induced-Butcher base: A^s_{i,j} = sum_{l<i} gammabar[l][j]
+    Afrak = sp.zeros(s, s + 1)
+    for i in range(s):
+        for j in range(s + 1):
+            Afrak[i, j] = sum((gb[l, j] for l in range(i)), sp.Integer(0))
+    # within-sub-interval averaged coupling, k >= 0 (the k=0 / zeta_0=1/2 term
+    # is the leading contribution, not optional)
+    for k in range(t.nmat):
         Afrak = Afrak + zeta_k(k) * t.full_gamma(k)
     return (dc.T * (Afrak * c))[0]

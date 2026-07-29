@@ -55,23 +55,50 @@ def test_induced_slow_order(t):
         assert _mag(r, t.exact) < TOL, f"{t.name}: induced order cond {name} = {sp.N(r,6)}"
 
 
-# --- Test 4: order-3 coupling condition, Thm 3.9 (UNVERIFIED) ---------
-# The precise form of Thm 3.9 and of zeta_k has NOT been confirmed against
-# eqn 3.8a of Sandu 2019.  We compute it and RECORD it, but a failure here is
-# ambiguous: it may mean the formula is wrong rather than the tableau.  The
-# independent induced-tableau order check above is the trustworthy order test.
-# This test therefore only asserts the value is finite and prints it; it does
-# NOT gate on == 1/6.  See REPORT.md.
+# --- Test 4: order-3 coupling condition, Thm 3.9 ---------------------
+# Derived (not transcribed): cumulative induced-Butcher base + within-interval
+# average with zeta_k = 1/((k+1)(k+2)), k>=0.  Every method of order >= 3
+# satisfies (dc)^T A_frak c == 1/6; order-2 methods must NOT (else the test has
+# no discriminating power).  ESDIRK34a uses a looser tol because its tableau is
+# stored as float, not rational.
 @pytest.mark.parametrize("t", ALL_TABLEAUX, ids=lambda t: t.name)
-def test_order3_coupling_condition_reported(t, capsys):
+def test_order3_coupling_condition(t):
     val = coupling_condition_thm39(t)
     resid = _mag(val - sp.Rational(1, 6), t.exact)
-    passes = resid < 1e-18
-    with capsys.disabled():
-        print(f"  [Thm3.9 UNVERIFIED] {t.name:10s} (dc)^T A_frak c = "
-              f"{float(sp.N(val,12)): .10f}  |.-1/6|={float(resid):.2e}  "
-              f"{'==1/6' if passes else '!=1/6'}")
-    assert val.is_finite is not False  # only sanity, never gates on 1/6
+    tol = 1e-13 if not t.exact else 1e-14
+    if t.q >= 3:
+        assert resid < tol, f"{t.name} (q={t.q}) should satisfy order-3 cond, |.-1/6|={resid:.2e}"
+    else:
+        assert resid > 1e-3, f"{t.name} (q={t.q}) must NOT satisfy order-3 cond, |.-1/6|={resid:.2e}"
+
+
+def test_order3_coupling_condition_exact_sixth():
+    """ERK33a and ERK45a return exactly Fraction(1,6) under rational arithmetic
+    (not a float approximation)."""
+    from mrigark.tableaux import ERK33a, ERK45a
+    for t in (ERK33a, ERK45a):
+        val = coupling_condition_thm39(t)
+        assert sp.simplify(val - sp.Rational(1, 6)) == 0, f"{t.name} not exactly 1/6"
+
+
+def test_order3_coupling_condition_negative_control():
+    """Perturbing a coupling entry by 1e-3 (with the row sum repaired so internal
+    consistency still holds) must break the order-3 condition -- proving the test
+    discriminates rather than being trivially satisfied by structure."""
+    import copy
+    from mrigark.tableaux import ERK33a
+    # perturb G[0][1][0] by +1/1000, subtract from G[0][1][1] to keep row sum
+    pert = copy.deepcopy(ERK33a)
+    d = sp.Rational(1, 1000)
+    pert.Gamma[0][1, 0] += d
+    pert.Gamma[0][1, 1] -= d          # preserve row sum => internal consistency
+    # internal consistency still holds
+    rs = pert.full_gamma(0) * sp.ones(pert.s + 1, 1)
+    assert all(abs(sp.N(rs[i] - pert.dc[i])) < 1e-20 for i in range(pert.s))
+    # but the order-3 condition is now broken
+    val = coupling_condition_thm39(pert)
+    assert sp.simplify(val - sp.Rational(1, 6)) != 0
+    assert abs(float(sp.N(val - sp.Rational(1, 6)))) > 1e-5
 
 
 # --- Order-4 conditions, Thm 3.10 eqns 3.20a-e: PENDING --------------

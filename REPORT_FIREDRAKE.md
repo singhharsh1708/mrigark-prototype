@@ -117,16 +117,34 @@ vs 256 (DIRK-IMEX)** — a 5× and ~11× reduction in implicit solves.
 - The interesting claim is **MRI vs DIRK-IMEX**, and here the comparison is
   **incomplete**: see footnote 1.
 
-¹ **DIRK-IMEX caveat (unresolved).** The *correctly* split form — the diffusion's
-manufactured source `g_slow` inside the implicit part `Fimp` — makes Irksome's
-`dirkimex` `advance()` fail to converge (repeated nonlinear-iteration failure,
-`DIVERGED_MAX_IT`, independent of λ and of `snes_type`; traced to the pure-source
-term in the implicit form, not resolved — would need reading `getFormsDIRKIMEX`).
-The row above uses the variant with `Fimp = Dt + diffusion` and **both** sources in
-the explicit part, which converges but whose accuracy is capped at 4.77e-4 by the
-resulting diffusion-in-explicit artifact. So the DIRK-IMEX **solve counts are
-trustworthy** (and are the point), but a clean matched-accuracy MRI-vs-IMEX error
-curve was **not** obtained. This is the single biggest gap in this report.
+¹ **DIRK-IMEX caveat (bisected).** The *correctly* split form makes Irksome's
+`dirkimex` `advance()` diverge (`ConvergenceError`, 50 nonlinear-iteration failure).
+A 7-configuration bisection (`fdemo/dirkimex_bisect.py`) pins the trigger exactly —
+and it is **not** what one would first guess:
+
+| config | result |
+|---|---|
+| unsplit (both sources in `Fexp`) | converges |
+| no source anywhere | converges |
+| constant source in `Fimp` | converges |
+| time-dependent source in `Fimp` **only** | **converges** |
+| time-dependent source in `Fexp` **only** | **converges** |
+| time-dependent source in **both** `Fimp` and `Fexp` | **diverges** |
+| the above + trivial `ARS(1,1,1)` | **diverges** (structural) |
+
+So it is neither "source in the implicit form" nor "time-dependence" — it is a
+**time-dependent source in both the implicit and explicit residuals at once**, and
+it survives to the trivial tableau (not an ARS(2,3,3) property). Not a solver
+setting (ruled out: `snes_type` newtonls/ksponly, `ksp` preonly/gmres all fail
+identically). This is *exactly* the configuration the correct MMS split needs
+(each operator's manufactured source co-located with its operator), so the bug
+**blocks** the clean split — and co-locating both sources in one form to dodge it
+reintroduces the cross-integrator cancellation. The row above therefore uses
+`Fimp = Dt + diffusion` with **both** sources in `Fexp`: it converges but its
+accuracy is capped at 4.77e-4 by the diffusion-in-explicit artifact. DIRK-IMEX
+**solve counts are trustworthy** (the point), but a clean matched-accuracy
+MRI-vs-IMEX error curve was **not** obtained — the single biggest gap here, and now
+a precise, reproducible question for the maintainer rather than a vague failure.
 
 ## 6. DG/lumped vs CG/consistent mass (a question I put to Oxford)
 
@@ -191,9 +209,12 @@ Brusselator with a fine reference solution, are follow-on work).
 
 - **Explicit-slow MRI on stiff-reaction PDEs** (§4.2): does not converge with an
   explicit inner; needs an implicit inner solver.
-- **A clean matched-accuracy MRI-vs-DIRK-IMEX curve** (§5 fn 1): the correctly-split
-  Irksome `dirkimex` did not converge; the converging variant floors from a
-  splitting artifact. Solve counts are solid; the accuracy comparison is not.
+- **A clean matched-accuracy MRI-vs-DIRK-IMEX curve** (§5 fn 1): Irksome `dirkimex`
+  diverges when a time-dependent source sits in both `Fimp` and `Fexp` at once
+  (bisected in `fdemo/dirkimex_bisect.py`) — exactly what the correct split needs.
+  Solve counts are solid; the accuracy comparison is not. This is a one-line
+  question for the maintainer (is simultaneous time-dependent forcing in both parts
+  supported?), not a research problem.
 - **The monolithic comparison** is, honestly, not where MRI wins on this linear
   problem — RadauIIA is too good. A problem where the fast part genuinely forces
   small steps *and* the slow implicit solve is expensive (a nonlinear or

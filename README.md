@@ -1,8 +1,13 @@
 # mrigark-prototype
 
-> **Start with [`REPORT.md`](REPORT.md)** ([PDF](REPORT.pdf)) — the evidence:
-> every claimed order measured, coefficients cross-checked against two
-> independent implementations, and each failure/surprise stated plainly.
+> **Start with [`REPORT.md`](REPORT.md)** ([PDF](REPORT.pdf)) — the pure-Python
+> evidence: every claimed order measured, coefficients cross-checked against two
+> independent implementations, each failure/surprise stated plainly.
+>
+> Firedrake/PDE side: **[`REPORT_FIREDRAKE.md`](REPORT_FIREDRAKE.md)**
+> ([PDF](REPORT_FIREDRAKE.pdf)) — a prototype MRI driver (`fdemo/`), MMS
+> convergence, the MRI-vs-monolithic-vs-DIRK-IMEX solve-count study, the DG/CG
+> mass comparison, and a blunt account of where it did **not** pay off.
 
 A pure-Python prototype and **verification harness** for MRI-GARK multirate
 infinitesimal integrators (Sandu, *A class of multirate infinitesimal GARK

@@ -1,0 +1,50 @@
+======== WORKPRECISION ========
+# Work-precision: MMS reaction-diffusion, D=0.1 lam=50.0 CG2 N_mesh=16
+# MRI ratio M=16. cost = implicit solve count.
+
+MRI-GARK ESDIRK34a (macro H = T/N):
+  N=  8 h=H/M  err=2.750e-04  implicit_solves=  24 nonlin_its=  24 lin_its=  24
+  N= 16 h=H/M  err=3.097e-05  implicit_solves=  48 nonlin_its=  48 lin_its=  48
+  N= 32 h=H/M  err=3.232e-06  implicit_solves=  96 nonlin_its=  96 lin_its=  96
+  N= 64 h=H/M  err=3.504e-07  implicit_solves= 192 nonlin_its= 192 lin_its= 192
+
+Monolithic RadauIIA(2) at fast step h (nsteps = N*M):
+  nsteps= 128  err=1.260e-09  steps= 128 nonlin_its=  128 lin_its=  128
+  nsteps= 256  err=1.626e-10  steps= 256 nonlin_its=  256 lin_its=  256
+  nsteps= 512  err=2.065e-11  steps= 512 nonlin_its=  512 lin_its=  512
+  nsteps=1024  err=2.602e-12  steps=1024 nonlin_its= 1024 lin_its= 1024
+
+DIRK-IMEX at fast step h (nsteps = N*M):
+  nsteps= 128  err=4.770e-04  steps= 128 nonlin_its=  256 lin_its=  256
+  nsteps= 256  err=4.769e-04  steps= 256 nonlin_its=  512 lin_its=  512
+  nsteps= 512  err=4.769e-04  steps= 512 nonlin_its= 1024 lin_its= 1024
+  nsteps=1024  err=4.769e-04  steps=1024 nonlin_its= 2048 lin_its= 2048
+
+======== COST_STUDY ========
+## M-sweep: MRI-ESDIRK34a implicit-solve count vs M (macro N fixed)
+   MRI does 3 implicit (DIRK) solves per macro-step regardless of M;
+   DIRK-IMEX at h=H/M would do ~2 implicit solves per micro-step = 2*N*M.
+
+  M=  1  err=1.838e-05  MRI_implicit_solves= 48  fast_assembles=  144  (DIRK-IMEX would need ~32 implicit solves)
+  M=  2  err=2.987e-05  MRI_implicit_solves= 48  fast_assembles=  288  (DIRK-IMEX would need ~64 implicit solves)
+  M=  5  err=3.092e-05  MRI_implicit_solves= 48  fast_assembles=  720  (DIRK-IMEX would need ~160 implicit solves)
+  M= 10  err=3.097e-05  MRI_implicit_solves= 48  fast_assembles= 1440  (DIRK-IMEX would need ~320 implicit solves)
+  M= 20  err=3.097e-05  MRI_implicit_solves= 48  fast_assembles= 2880  (DIRK-IMEX would need ~640 implicit solves)
+  M= 50  err=3.097e-05  MRI_implicit_solves= 48  fast_assembles= 7200  (DIRK-IMEX would need ~1600 implicit solves)
+
+## Mass-matrix penalty: lumped (diagonal) vs consistent (global solve)
+   timing the fast tendency eval k = M^{-1} R_fast, averaged over reps.
+
+  mesh_n=   64 ndofs=   129  mass=lumped          804.6 us / fast tendency
+  mesh_n=   64 ndofs=   129  mass=consistent     1082.9 us / fast tendency
+  mesh_n=  256 ndofs=   513  mass=lumped          806.3 us / fast tendency
+  mesh_n=  256 ndofs=   513  mass=consistent     1388.1 us / fast tendency
+  mesh_n= 1024 ndofs=  2049  mass=lumped          781.5 us / fast tendency
+  mesh_n= 1024 ndofs=  2049  mass=consistent     1213.2 us / fast tendency
+
+======== BRUSSELATOR ========
+Brusselator ESDIRK34a-MRI  T=1.0 N=20 M=20
+  implicit solves = 60, nonlinear its = 60, fast assembles = 3600
+  final u range [0.7164, 1.0006]  v [2.8975, 3.2126]  w [1.9803, 1.9858]
+  any NaN: False
+ALL DONE

@@ -87,18 +87,27 @@ ERK22a/33a/45a hit an H-independent error floor of about 0.12·D (the order coll
 to ~0, and the error is flat across N = 32…256). I chased this down before believing
 it:
 
+What I actually measured:
 - It isn't a driver bug — the scalar-ODE test in §3 gives a clean order 3.
-- It isn't stability — with D→0 the error drops to ~1e-10. The floor is proportional
-  to D and flat in H (I measured err/D ≈ 0.12 for D ∈ {0.001, 0.002, 0.004}).
-- What's actually happening: the explicit-slow methods carry the diffusion through
-  the fast coupling, and the stiff reaction (λ=50) integrated by the *explicit* inner
-  RK pins the fast solution to a quasi-steady manifold that sits O(D/λ) off the true
-  trajectory. The implicit-slow methods dodge this because they solve the diffusion
-  separately in the DIRK stage, which keeps it out of the stiff fast path.
+- It isn't stability — with D→0 the error drops to ~1e-10.
+- The floor is proportional to D and flat in H: err/D ≈ 0.12 for D ∈ {0.001, 0.002,
+  0.004}, and the error is flat across N = 32…256.
+- The implicit-slow methods don't show it at all.
 
-This is the "stiff fast component" case the plan warns about in §6.3, and the fix is
-the one the plan already names: an implicit inner solver (which this prototype
-doesn't have yet) or a fast operator that isn't stiff.
+Likely mechanism, and I want to be clear this part is *inferred, not verified*: the
+explicit-slow methods carry the diffusion through the fast coupling, and the stiff
+reaction (λ=50) integrated by the explicit inner RK holds the fast solution near a
+quasi-steady manifold offset from the true trajectory. That picture predicts an
+O(D/λ) error. The D half matches what I measured, and it also explains why the
+implicit-slow methods are fine (they solve the diffusion in a separate DIRK stage,
+so it never enters the stiff fast path). But I did **not** confirm the 1/λ half — a
+λ-sweep would settle it, and I aborted that run for runtime. So treat O(D/λ) as a
+hypothesis consistent with the evidence, not an established scaling.
+
+The shape of it — a stiff fast component integrated explicitly — is the case the
+plan warns about in §6.3. If the mechanism is right, the fix is the one the plan
+already names: an implicit inner solver (this prototype doesn't have one yet) or a
+fast operator that isn't stiff.
 
 ## 5. Work-precision: MRI vs monolithic vs DIRK-IMEX
 
@@ -224,7 +233,9 @@ work.
 ## 9. Where it didn't pay off, and what's still open
 
 - Explicit-slow MRI on the stiff-reaction PDE (§4.2): doesn't converge with an
-  explicit inner solver; it needs an implicit inner.
+  explicit inner solver. The measured facts are err ∝ D and flat in H; the O(D/λ)
+  manifold mechanism (and so the "use an implicit inner" fix) is inferred, and the
+  λ-sweep that would confirm it wasn't run.
 - A clean matched-accuracy MRI-vs-DIRK-IMEX curve (§5, footnote): Irksome `dirkimex`
   diverges when a time-dependent source is in both `Fimp` and `Fexp` at once, which
   is exactly the split I need. Solve counts are solid, the accuracy comparison isn't.

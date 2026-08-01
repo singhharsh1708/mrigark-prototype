@@ -1,5 +1,5 @@
-"""Classical RK order conditions and the (unverified) MRI order-3 coupling
-condition.  Exact symbolic arithmetic via sympy."""
+"""Classical RK order conditions and the MRI order-3 coupling condition (Thm 3.9,
+derived and verified -- see REPORT.md 5.1).  Exact symbolic arithmetic via sympy."""
 import sympy as sp
 
 

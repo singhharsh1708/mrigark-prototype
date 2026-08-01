@@ -101,6 +101,34 @@ class MRIGARKTableau:
         b = [sum((gb[l, j] for l in range(s)), sp.Integer(0)) for j in range(n)]
         return A, sp.Matrix(b), sp.Matrix(self.c)
 
+    # -- induced slow tableau of the EMBEDDED method ----------------------
+    def embedded_induced(self):
+        """Return (A, b_hat, c) of the embedded (lower-order) method, or None if
+        no embedding is stored.  Same stages/A as the main method; the last stage
+        row is replaced by the embedding row.  b_hat = sum_{l<s-1} gammabar[l]
+        + (embedding row integral), with the embedding endpoint gamma0_emb at
+        column s.  This is the object whose order must match p."""
+        if not self.Gamma_emb:
+            return None
+        s = self.s
+        gb = self.gammabar_full()          # s x (s+1)
+        A, _, c = self.induced_slow()
+        emb = sp.zeros(1, s + 1)
+        for k, row in enumerate(self.Gamma_emb):
+            if row is None:
+                continue
+            for j, v in enumerate(row):
+                # sp.S(v) so python-int entries (e.g. 0) divide exactly rather than
+                # via Python true division (0/2 -> 0.0, which would coerce to float)
+                emb[0, j] += sp.S(v) / (k + 1)
+        if self.gamma0_emb is not None:
+            emb[0, s] += self.gamma0_emb
+        bhat = sp.zeros(1, s + 1)
+        for l in range(s - 1):
+            bhat += gb[l, :]
+        bhat += emb
+        return A, sp.Matrix([bhat[0, j] for j in range(s + 1)]), c
+
 
 # =====================================================================
 # Concrete methods.  Coefficients transcribed from
@@ -214,24 +242,20 @@ ESDIRK34a = MRIGARKTableau(
     Gamma=[_W0_34],
     gamma0=[sp.Integer(0), _beta, sp.Integer(0), _beta, sp.Integer(0), _beta],
     q=3, p=2, q_inner=3, implicit=True,
-    # SUNDIALS embedding row G[0][8][*], cols 0,2,4 in the s x s block; col 6 is the
-    # implicit endpoint and is carried in gamma0_emb so the row is complete
-    # (row sum + gamma0_emb = last dc = 0, the embedding internal-consistency check).
-    Gamma_emb=[[_F("0.2453831999117524372455680781104585876241"), sp.Integer(0),
-                _F("0.4204215033044044563073464989473988121422"), sp.Integer(0),
-                _F("-1.576992606344066224351397232226173387157"), sp.Integer(0)]],
-    gamma0_emb=_F("0.9111879031279093307984826551683159873903"),
+    # No embedding carried -- see REPORT.md 5.6.  SUNDIALS stores it on an 8-row /
+    # 7-stage layout; mapping those columns onto this 6-stage representation by
+    # abscissa gives an embedded method that is only order 1 (it misses b.c = 1/2
+    # by exactly beta), not the declared p=2.  Restoring the endpoint fixed the row
+    # sum but not the method, and there is no second source to cross-check a
+    # corrected mapping, so it is dropped rather than shipped wrong.  The SUNDIALS
+    # values, for anyone who redoes the stage-layout reconciliation, are
+    # G[0][8] cols 0,2,4,6 = 0.24538.., 0.42042.., -1.57699.., 0.91119..
     exact=False,
     source="ODE.jl == SUNDIALS G0 literal (irrational beta; float storage)",
 )
 
-# ESDIRK46a: SUNDIALS-only, no OrdinaryDiffEq.jl cross-check. Defined in
-# tableaux_esdirk46a.py to keep the block of coefficients isolated.
-try:
-    from ._esdirk46a import ESDIRK46a
-except Exception:                # pragma: no cover
-    ESDIRK46a = None
-
 ALL_TABLEAUX = [ERK22a, ERK22b, ERK33a, ERK45a, IRK21a, ESDIRK34a]
-if ESDIRK46a is not None:
-    ALL_TABLEAUX.append(ESDIRK46a)
+
+# ESDIRK46a (order 4, implicit, 12 stages) is intentionally not included: it is
+# SUNDIALS-only with no second source to cross-check, and order-4 verification is
+# out of scope for this prototype (see REPORT.md 5.4).

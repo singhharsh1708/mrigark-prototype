@@ -101,17 +101,18 @@ def test_order3_coupling_condition_negative_control():
     assert abs(float(sp.N(val - sp.Rational(1, 6)))) > 1e-5
 
 
-# --- Embedding internal consistency ---------------------------------
-# The embedded (lower-order) coupling must obey the same internal-consistency rule
-# as the main last stage: sum over j of the constant embedding coupling, plus the
-# embedding endpoint gamma0_emb, equals the last dc; higher powers sum to 0.  This
-# guards against a truncated/incomplete embedding row (e.g. dropping the implicit
-# endpoint term).
+# --- Embedding tests ------------------------------------------------
+# Two checks on every stored embedding.  Row-sum (internal consistency) is
+# necessary but NOT sufficient: restoring the ESDIRK34a endpoint made its row sum
+# correct while the embedded method was still only order 1.  The order-condition
+# test below is the real guard, and would have caught that directly.
 _EMB = [t for t in ALL_TABLEAUX if t.Gamma_emb]
 
 
 @pytest.mark.parametrize("t", _EMB, ids=lambda t: t.name)
 def test_embedding_internal_consistency(t):
+    """Necessary condition: embedding row sum + gamma0_emb == last dc; higher
+    powers sum to 0."""
     tol = 1e-13 if not t.exact else TOL
     g0e = t.gamma0_emb if t.gamma0_emb is not None else sp.Integer(0)
     for k, row in enumerate(t.Gamma_emb):
@@ -121,6 +122,23 @@ def test_embedding_internal_consistency(t):
         target = t.dc[-1] if k == 0 else sp.Integer(0)
         assert _mag(S - target, t.exact) < tol, \
             f"{t.name}: embedding power {k} row sum {sp.N(S,6)} != {sp.N(target,6)}"
+
+
+@pytest.mark.parametrize("t", _EMB, ids=lambda t: t.name)
+def test_embedding_order_conditions(t):
+    """The embedded induced tableau must satisfy the classical RK order conditions
+    up to its declared embedded order p (and, as a control, fail at p+1)."""
+    A, bhat, c = t.embedded_induced()
+    tol = 1e-13 if not t.exact else TOL
+    ok = rk_order_residuals(A, bhat, c, t.p)
+    for name, r in ok.items():
+        assert _mag(r, t.exact) < tol, \
+            f"{t.name}: embedded method fails order-{t.p} condition {name} = {sp.N(r,6)}"
+    # control: it should NOT be order p+1 (an embedding equal to the main method
+    # would be useless for error estimation)
+    higher = rk_order_residuals(A, bhat, c, t.p + 1)
+    assert any(_mag(r, t.exact) > tol for r in higher.values()), \
+        f"{t.name}: embedded method is order >= p+1, not a genuine lower-order pair"
 
 
 # --- Order-4 conditions, Thm 3.10 eqns 3.20a-e: PENDING --------------

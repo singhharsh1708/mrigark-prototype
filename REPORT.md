@@ -66,11 +66,11 @@ Notes:
 - **ESDIRK34a is not exact-rational**: β ≈ 0.43586652… is a root of the DIRK3
   cubic and the derived entries are irrational. Stored as 34-digit floats
   exactly as both sources give them. Its stage coupling agrees to 0. The
-  *embedding* is SUNDIALS-only (ODE.jl stores none, and SUNDIALS lays it out on a
-  7-stage+embedding layout against ODE.jl's 6-stage), so it is not cross-checked
-  against a second source. It is stored complete, though — the implicit endpoint
-  term lives in `gamma0_emb`, and the row passes the embedding internal-consistency
-  check (row sum + `gamma0_emb` = last Δc = 0), which is tested.
+  *embedding* is SUNDIALS-only (ODE.jl stores none, on a 7-stage+embedding layout
+  against ODE.jl's 6-stage) and is **not carried at all**: mapping that layout onto
+  the 6-stage representation yields an embedded method of order 1, not the declared
+  p=2, and there is no second source to check a corrected mapping. It is dropped
+  rather than shipped wrong (§5.6).
 - **ESDIRK46a deliberately omitted.** SUNDIALS-only (no ODE.jl cross-check),
   order 4, and its 12-stage layout has a phantom empty stage row whose embedding
   indexing I could not confirm against a second source. Since order-4
@@ -275,6 +275,29 @@ but not *symbolically*.
 ### 5.5 IRK21a coarse-H droop
 Setup B shows 1.78 at the coarsest H before recovering to 1.95→2. Mild and
 converging; noted for completeness.
+
+### 5.6 The ESDIRK34a embedding: dropped, not shipped wrong
+The stored ESDIRK34a embedding was wrong, and the way it was wrong is worth
+recording. A first pass checked only the embedding row sum (row sum + endpoint =
+last Δc), which passed. But that is necessary, not sufficient: the embedded induced
+method the coefficients define is only order 1 — it misses b·c = 1/2 by exactly β
+(0.4359) — instead of the declared p=2. ERK33a (order 2) and ERK45a (order 3) come
+out exactly right as controls, so the check machinery is sound; ESDIRK34a genuinely
+fails.
+
+The cause is the column mapping from SUNDIALS' 8-row / 7-stage ESDIRK34a layout onto
+this 6-stage representation. I could not resolve it, and SUNDIALS is the only source,
+so there is nothing to cross-check a corrected mapping against. Rather than ship a
+plausible-but-wrong embedding certified by an insufficient test, I dropped it
+(`Gamma_emb=None`; the SUNDIALS coefficients stay in a code comment for anyone who
+redoes the reconciliation). The tableau still declares p=2 as the intended embedded
+order, with no embedding stored — the same as ERK22a/b and IRK21a.
+
+The guard is now `test_embedding_order_conditions`, which runs the embedded induced
+tableau through the classical order conditions up to p (and confirms it is not order
+p+1, so the embedding is a genuine lower-order pair). It passes for ERK33a and ERK45a
+and would have caught the ESDIRK34a bug directly, which the row-sum check did not.
+Same lesson as §5.1: a check that everything passes is not a test.
 
 ---
 

@@ -2,12 +2,12 @@
 verification, and a reference numpy integrator. Pure Python, no Firedrake."""
 from .tableaux import (
     MRIGARKTableau,
-    ERK22a, ERK22b, ERK33a, ERK45a, IRK21a, ESDIRK34a, ESDIRK46a,
+    ERK22a, ERK22b, ERK33a, ERK45a, IRK21a, ESDIRK34a,
     ALL_TABLEAUX,
 )
 
 __all__ = [
     "MRIGARKTableau",
-    "ERK22a", "ERK22b", "ERK33a", "ERK45a", "IRK21a", "ESDIRK34a", "ESDIRK46a",
+    "ERK22a", "ERK22b", "ERK33a", "ERK45a", "IRK21a", "ESDIRK34a",
     "ALL_TABLEAUX",
 ]

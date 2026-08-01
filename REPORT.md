@@ -54,9 +54,9 @@ My `Gamma[k]` excludes the implicit endpoint (pulled into `gamma0`); SUNDIALS
 
 | method | storage | direct diff | result |
 |---|---|---|---|
-| ERK33a | exact rational | W0, W1, embedding | **AGREE, worst |diff| = 0** |
-| ERK45a | exact rational | W0, W1, embedding | **AGREE, worst |diff| = 0** |
-| ESDIRK34a | 34-digit float | G0 stage coupling | **AGREE, worst |diff| = 0** |
+| ERK33a | exact rational | W0, W1, embedding | **AGREE, worst abs diff = 0** |
+| ERK45a | exact rational | W0, W1, embedding | **AGREE, worst abs diff = 0** |
+| ESDIRK34a | 34-digit float | G0 stage coupling | **AGREE, worst abs diff = 0** |
 | ERK22a, ERK22b, IRK21a | ODE.jl literal | — | SUNDIALS builds these via `MRIStepCoupling_MIStoMRI(base_table)`, so there is **no literal array to diff**. Cross-validated instead by the symbolic order-condition suite (all pass). |
 
 Notes:
@@ -65,10 +65,12 @@ Notes:
   carry the corrected values and they agree to 0.
 - **ESDIRK34a is not exact-rational**: β ≈ 0.43586652… is a root of the DIRK3
   cubic and the derived entries are irrational. Stored as 34-digit floats
-  exactly as both sources give them. Its stage coupling agrees to 0; its
-  *embedding* is SUNDIALS-only (ODE.jl stores none, and SUNDIALS places it on a
-  7-stage+embedding row layout vs ODE.jl's 6-stage), so the embedding is **not**
-  independently cross-checked.
+  exactly as both sources give them. Its stage coupling agrees to 0. The
+  *embedding* is SUNDIALS-only (ODE.jl stores none, and SUNDIALS lays it out on a
+  7-stage+embedding layout against ODE.jl's 6-stage), so it is not cross-checked
+  against a second source. It is stored complete, though — the implicit endpoint
+  term lives in `gamma0_emb`, and the row passes the embedding internal-consistency
+  check (row sum + `gamma0_emb` = last Δc = 0), which is tested.
 - **ESDIRK46a deliberately omitted.** SUNDIALS-only (no ODE.jl cross-check),
   order 4, and its 12-stage layout has a phantom empty stage row whose embedding
   indexing I could not confirm against a second source. Since order-4

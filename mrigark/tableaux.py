@@ -42,6 +42,8 @@ class MRIGARKTableau:
     q_inner: int
     implicit: bool
     Gamma_emb: list | None = None   # list of length-s embedding rows, indexed by power k
+    gamma0_emb: object = None       # embedding's implicit endpoint coupling (scalar);
+                                    # None/0 for explicit methods, mirrors gamma0
     exact: bool = True              # False => irrational/float coefficients (ESDIRK34a)
     source: str = ""                # provenance / cross-check note
 
@@ -212,10 +214,13 @@ ESDIRK34a = MRIGARKTableau(
     Gamma=[_W0_34],
     gamma0=[sp.Integer(0), _beta, sp.Integer(0), _beta, sp.Integer(0), _beta],
     q=3, p=2, q_inner=3, implicit=True,
-    # SUNDIALS embedding row G[0][8][*] (cols 0,2,4,6):
+    # SUNDIALS embedding row G[0][8][*], cols 0,2,4 in the s x s block; col 6 is the
+    # implicit endpoint and is carried in gamma0_emb so the row is complete
+    # (row sum + gamma0_emb = last dc = 0, the embedding internal-consistency check).
     Gamma_emb=[[_F("0.2453831999117524372455680781104585876241"), sp.Integer(0),
                 _F("0.4204215033044044563073464989473988121422"), sp.Integer(0),
                 _F("-1.576992606344066224351397232226173387157"), sp.Integer(0)]],
+    gamma0_emb=_F("0.9111879031279093307984826551683159873903"),
     exact=False,
     source="ODE.jl == SUNDIALS G0 literal (irrational beta; float storage)",
 )

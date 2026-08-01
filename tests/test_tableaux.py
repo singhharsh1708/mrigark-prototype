@@ -101,6 +101,28 @@ def test_order3_coupling_condition_negative_control():
     assert abs(float(sp.N(val - sp.Rational(1, 6)))) > 1e-5
 
 
+# --- Embedding internal consistency ---------------------------------
+# The embedded (lower-order) coupling must obey the same internal-consistency rule
+# as the main last stage: sum over j of the constant embedding coupling, plus the
+# embedding endpoint gamma0_emb, equals the last dc; higher powers sum to 0.  This
+# guards against a truncated/incomplete embedding row (e.g. dropping the implicit
+# endpoint term).
+_EMB = [t for t in ALL_TABLEAUX if t.Gamma_emb]
+
+
+@pytest.mark.parametrize("t", _EMB, ids=lambda t: t.name)
+def test_embedding_internal_consistency(t):
+    tol = 1e-13 if not t.exact else TOL
+    g0e = t.gamma0_emb if t.gamma0_emb is not None else sp.Integer(0)
+    for k, row in enumerate(t.Gamma_emb):
+        if row is None:
+            continue
+        S = sum(row) + (g0e if k == 0 else sp.Integer(0))
+        target = t.dc[-1] if k == 0 else sp.Integer(0)
+        assert _mag(S - target, t.exact) < tol, \
+            f"{t.name}: embedding power {k} row sum {sp.N(S,6)} != {sp.N(target,6)}"
+
+
 # --- Order-4 conditions, Thm 3.10 eqns 3.20a-e: PENDING --------------
 @pytest.mark.skip(reason="Order-4 coupling conditions (Thm 3.10, 3.20a-e) not "
                          "yet hand-transcribed from Sandu 2019; do not guess.")
